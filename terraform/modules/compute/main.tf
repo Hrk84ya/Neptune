@@ -24,7 +24,7 @@ resource "aws_instance" "web" {
               systemctl start httpd
               systemctl enable httpd
               
-              # Create simple web page
+
               cat > /var/www/html/index.html << 'HTML'
 <!DOCTYPE html>
 <html>
@@ -39,10 +39,10 @@ resource "aws_instance" "web" {
 </head>
 <body>
     <div class="container">
-        <h1>🚀 Infrastructure Deployment Successful!</h1>
+        <h1>Infrastructure Deployment Successful!</h1>
         
         <div class="success">
-            ✅ EC2 Instance Running Successfully
+            EC2 Instance Running Successfully
         </div>
         
         <div class="info">
@@ -55,10 +55,10 @@ resource "aws_instance" "web" {
         
         <h3>Infrastructure Components</h3>
         <ul>
-            <li>✅ VPC with public subnets</li>
-            <li>✅ EC2 instance with Apache web server</li>
-            <li>✅ Security groups configured</li>
-            <li>✅ Internet gateway attached</li>
+            <li>VPC with public subnets</li>
+            <li>EC2 instance with Apache web server</li>
+            <li>Security groups configured</li>
+            <li>Internet gateway attached</li>
         </ul>
         
         <h3>Technologies Used</h3>
@@ -66,6 +66,7 @@ resource "aws_instance" "web" {
             <li>AWS EC2 (t2.micro - Free Tier)</li>
             <li>Terraform for Infrastructure as Code</li>
             <li>Apache HTTP Server</li>
+            <li>Prometheus + Grafana Monitoring</li>
             <li>Amazon Linux 2</li>
         </ul>
         
@@ -78,7 +79,7 @@ resource "aws_instance" "web" {
 </html>
 HTML
 
-              # Create health check endpoint
+
               cat > /var/www/html/health << 'HEALTH'
 {
   "status": "healthy",
@@ -91,11 +92,98 @@ HTML
 }
 HEALTH
 
-              # Configure firewall
+
               systemctl start firewalld
               systemctl enable firewalld
               firewall-cmd --permanent --add-service=http
+              firewall-cmd --permanent --add-port=9090/tcp
+              firewall-cmd --permanent --add-port=3000/tcp
+              firewall-cmd --permanent --add-port=9100/tcp
               firewall-cmd --reload
+              
+
+              useradd --system --shell /bin/false prometheus
+              mkdir -p /etc/prometheus /var/lib/prometheus
+              chown prometheus:prometheus /etc/prometheus /var/lib/prometheus
+              
+
+              cd /tmp
+              wget https://github.com/prometheus/prometheus/releases/download/v2.45.0/prometheus-2.45.0.linux-amd64.tar.gz
+              tar xzf prometheus-2.45.0.linux-amd64.tar.gz
+              cp prometheus-2.45.0.linux-amd64/prometheus /usr/local/bin/
+              cp prometheus-2.45.0.linux-amd64/promtool /usr/local/bin/
+              chown prometheus:prometheus /usr/local/bin/prometheus /usr/local/bin/promtool
+              
+
+              wget https://github.com/prometheus/node_exporter/releases/download/v1.6.0/node_exporter-1.6.0.linux-amd64.tar.gz
+              tar xzf node_exporter-1.6.0.linux-amd64.tar.gz
+              cp node_exporter-1.6.0.linux-amd64/node_exporter /usr/local/bin/
+              chown prometheus:prometheus /usr/local/bin/node_exporter
+              
+
+              yum install -y https://dl.grafana.com/oss/release/grafana-10.0.0-1.x86_64.rpm
+              
+
+              cat > /etc/prometheus/prometheus.yml << 'PROM'
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+  - job_name: 'node'
+    static_configs:
+      - targets: ['localhost:9100']
+PROM
+              chown prometheus:prometheus /etc/prometheus/prometheus.yml
+              
+
+              cat > /etc/systemd/system/prometheus.service << 'PROMSVC'
+[Unit]
+Description=Prometheus
+After=network.target
+
+[Service]
+User=prometheus
+Group=prometheus
+Type=simple
+ExecStart=/usr/local/bin/prometheus --config.file /etc/prometheus/prometheus.yml --storage.tsdb.path /var/lib/prometheus/ --web.listen-address=0.0.0.0:9090
+
+[Install]
+WantedBy=multi-user.target
+PROMSVC
+              
+              cat > /etc/systemd/system/node_exporter.service << 'NODESVC'
+[Unit]
+Description=Node Exporter
+After=network.target
+
+[Service]
+User=prometheus
+Group=prometheus
+Type=simple
+ExecStart=/usr/local/bin/node_exporter
+
+[Install]
+WantedBy=multi-user.target
+NODESVC
+              
+
+              systemctl daemon-reload
+              systemctl enable prometheus node_exporter grafana-server
+              systemctl start prometheus node_exporter grafana-server
+              
+
+              sleep 30
+              curl -X POST -H "Content-Type: application/json" -d '{
+                "name": "Prometheus",
+                "type": "prometheus",
+                "url": "http://localhost:9090",
+                "access": "proxy",
+                "isDefault": true
+              }' http://admin:admin@localhost:3000/api/datasources || true
+              
+
               EOF
 
   tags = {

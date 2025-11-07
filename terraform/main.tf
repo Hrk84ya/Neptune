@@ -12,7 +12,6 @@ provider "aws" {
   region = var.aws_region
 }
 
-# VPC Module
 module "vpc" {
   source = "./modules/vpc"
   
@@ -21,7 +20,6 @@ module "vpc" {
   azs         = var.availability_zones
 }
 
-# Security Module
 module "security" {
   source = "./modules/security"
   
@@ -29,7 +27,6 @@ module "security" {
   vpc_id      = module.vpc.vpc_id
 }
 
-# Compute Module
 module "compute" {
   source = "./modules/compute"
   
