@@ -55,11 +55,12 @@ terraform plan -var-file="environments/$ENVIRONMENT/terraform-free.tfvars"
 terraform apply -var-file="environments/$ENVIRONMENT/terraform-free.tfvars" -auto-approve
 
 
-INSTANCE_IP=$(terraform output -raw instance_public_ip)
-echo "Instance IP: $INSTANCE_IP"
+INSTANCE_IPS=$(terraform output -json instance_ips | jq -r '.[]')
+INSTANCE_COUNT=$(terraform output -raw instance_count)
+echo "Deployed $INSTANCE_COUNT instance(s)"
 
 
-echo "Waiting for instance and monitoring stack to be ready..."
+echo "Waiting for instances and monitoring stack to be ready..."
 sleep 300
 
 echo "Monitoring stack configured via user_data"
@@ -69,27 +70,36 @@ echo "Grafana datasource configured automatically"
 echo "Testing deployment..."
 cd ..
 
-echo "Testing server: $INSTANCE_IP"
-for i in {1..10}; do
-    if curl -s -f "http://$INSTANCE_IP" > /dev/null; then
-        echo "Web server is accessible"
-        break
-    else
-        echo "Waiting for web server... ($i/10)"
-        sleep 10
-    fi
+for IP in $INSTANCE_IPS; do
+    echo "Testing server: $IP"
+    for i in {1..10}; do
+        if curl -s -f "http://$IP" > /dev/null; then
+            echo "  Web server is accessible on $IP"
+            break
+        else
+            echo "  Waiting for web server on $IP... ($i/10)"
+            sleep 10
+        fi
+    done
 done
+
+FIRST_IP=$(echo "$INSTANCE_IPS" | head -n1)
 
 echo ""
 echo "DEPLOYMENT COMPLETED!"
 echo "====================="
-echo "Web Server: http://$INSTANCE_IP"
-echo "Prometheus: http://$INSTANCE_IP:9090"
-echo "Grafana: http://$INSTANCE_IP:3000 (admin/admin)"
+echo ""
+echo "Instance IPs:"
+for IP in $INSTANCE_IPS; do
+    echo "  Web Server: http://$IP"
+    echo "  Prometheus: http://$IP:9090"
+    echo "  Grafana:    http://$IP:3000 (admin/admin)"
+done
+echo ""
 echo "Cost: $0 (FREE TIER)"
 echo ""
 echo "Infrastructure Summary:"
-echo "- 1x EC2 t2.micro instance"
+echo "- ${INSTANCE_COUNT}x EC2 t2.micro instance(s)"
 echo "- VPC with public subnet"
 echo "- Security groups configured"
 echo "- Apache web server running"

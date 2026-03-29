@@ -35,5 +35,5 @@ variable "instance_type" {
 variable "instance_count" {
   description = "Number of instances"
   type        = number
-  default     = 2
+  default     = 1
 }

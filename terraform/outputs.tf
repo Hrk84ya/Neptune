@@ -22,3 +22,8 @@ output "instance_public_ip" {
   description = "First instance public IP"
   value       = length(module.compute.instance_ips) > 0 ? module.compute.instance_ips[0] : ""
 }
+
+output "instance_count" {
+  description = "Number of deployed instances"
+  value       = length(module.compute.instance_ips)
+}
